@@ -51,6 +51,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - `frames_at` takes times up to the end of the clip, so the last frame can be shown. #44
 - Desktop plugin setup skips disabled servers and malformed argument lists when checking for duplicate tools.
 - A crop of exactly 5 % of the width or height is accepted; the minimum stays 5 %. #50
+- Evenly spaced frames keep their sampling times through decoding. Rounding them early could miss a cut or return fewer frames in a short clip.
 - When a video track gives no frame at all, `frames_at` raises a clear error and `watch_video`/`watch_file` say so, instead of claiming the file has no video track. #51
 - Transcripts stay on the video clock when the audio starts late or has gaps. #52
 - A finished transcript is returned even if its cache file can't be written. #32
