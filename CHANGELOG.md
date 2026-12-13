@@ -47,6 +47,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - When you specify a language, the transcript shows the language used without claiming Whisper detected it with 100% confidence.
 - Phone videos with a display rotation of 90, 180 or 270 degrees are turned upright before `crop` and scaling. #31, #42
 - `frames_at` and scene frames show the frame that is on screen at the requested time, not one from after a cut. #33
+- When transcription fails or most speech is uncertain, the report points to a caption only if it actually shows one.
 - `frames_at` takes times up to the end of the clip, so the last frame can be shown. #44
 - Desktop plugin setup skips disabled servers and malformed argument lists when checking for duplicate tools.
 - A crop of exactly 5 % of the width or height is accepted; the minimum stays 5 %. #50

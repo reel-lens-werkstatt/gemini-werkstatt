@@ -163,6 +163,7 @@ def render(
     meta: VideoMeta | None = None,
     transcript: Transcript | None = None,
     transcript_note: str | None = None,
+    transcription_failed: bool = False,
     local_path: str | None = None,
     frames_note: str | None = None,
     language_supplied: bool = False,
@@ -217,7 +218,8 @@ def render(
                     "music and little or no speech, so those words may be invented."
                 )
                 if frames:
-                    warning += " Rely on the frames and the caption instead."
+                    available = "the frames and the caption" if caption else "the frames"
+                    warning += f" Rely on {available} instead."
             elif unsure:
                 warning = "Note: lines marked (unsure) may contain words Whisper misheard or invented."
         else:
@@ -226,6 +228,10 @@ def render(
         missed_note = _missed_note(transcript)
     elif transcript_note:
         note_line = f"Transcript: {transcript_note}"
+        if transcription_failed and frames:
+            note_line += " Frames are still below."
+            if caption:
+                note_line += " The caption is above."
 
     if untrusted:
         # A fresh random fence per call: text inside the video cannot guess it and close the block early.
