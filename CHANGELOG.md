@@ -53,6 +53,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - A crop of exactly 5 % of the width or height is accepted; the minimum stays 5 %. #50
 - Evenly spaced frames keep their sampling times through decoding. Rounding them early could miss a cut or return fewer frames in a short clip.
 - When a video track gives no frame at all, `frames_at` raises a clear error and `watch_video`/`watch_file` say so, instead of claiming the file has no video track. #51
+- `frames_at` keeps precise seconds in frame labels and missing-frame messages, so nearby requests on opposite sides of a cut can be told apart.
 - Transcripts stay on the video clock when the audio starts late or has gaps. #52
 - A finished transcript is returned even if its cache file can't be written. #32
 - Missing or closed diagnostic output no longer sends log messages to the MCP channel or interrupts a tool's normal fallback.
