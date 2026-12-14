@@ -100,6 +100,10 @@ Every tool the project runs, one row each; the server's own dependencies are in 
 
 ## Status
 
+### 2026-12-11, audio after a damaged packet
+
+- Decode the first audio track packet by packet. In a three-second MP4 with one damaged AAC packet, the old decoder stopped at sample 16,384 of 48,000. The test checks the unchanged start, the silent gap and the tone in the final second.
+
 ### 2026-12-09, malformed Whisper file lists
 
 - For custom models, the downloader checks the response object, file entries and the sizes and checksums it uses before fetching files. Invalid responses get the existing retry and mirror advice. A valid list without `model.bin` keeps its separate message. Pinned models do not use this API.
