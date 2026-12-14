@@ -70,6 +70,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Documentation
 
+- Clarify in all 20 READMEs when downloaded videos are removed. Cleanup runs at server startup and before downloads, so files can remain on disk past the default 24 hours.
 - All 20 READMEs mention the macOS permission for reading Safari cookies. A denied read now explains Full Disk Access and offers Firefox as an alternative.
 - README in 20 languages, and Arabic text in the right direction. #22
 - Every README leads with what you get, the one-command install and the apps reel-lens works with. #26
