@@ -41,6 +41,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Fixed
 
+- A failed check for missed speech now leaves the first transcript available with a retry hint. The next call checks again, even if the first pass found no words.
 - When PyAV reports invalid data while decoding one audio packet (`InvalidDataError`), reel-lens now continues with later packets. The next timestamp keeps the remaining speech in sync with the video.
 - If Hugging Face returns a malformed file list for a custom Whisper model, the transcript note now suggests retrying and checking the configured mirror before any model files are downloaded.
 - Odd wait hints from Hugging Face no longer end the transcript with a Python error: `Retry-After: ²`, hundreds or thousands of digits, or a date in the year 9999. Hints are cut to seven days, and long waits read "in about N hours" or "later". A download also stops when the server sends more than the file's size, instead of filling the disk. #60
