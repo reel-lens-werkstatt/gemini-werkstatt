@@ -459,6 +459,114 @@ def test_model_reuse_requires_same_model_device_and_precision(tmp_path, monkeypa
     ]
 
 
+INT8_REFUSED = "Requested int8 compute type, but the target device or backend do not support efficient int8 computation."
+
+
+def _loader(monkeypatch, refuse):
+    """faster_whisper.WhisperModel replaced: refuse(compute_type) gives the error to raise, or None."""
+    import faster_whisper
+
+    loaded = []
+
+    def load(path, *, device, compute_type):
+        loaded.append((device, compute_type))
+        error = refuse(compute_type)
+        if error is not None:
+            raise error
+        return f"model with {compute_type} on {device}"
+
+    monkeypatch.setattr(tr, "_models", {})
+    monkeypatch.setattr(tr, "ensure_model", lambda name, root: root / name)
+    monkeypatch.setattr(faster_whisper, "WhisperModel", load)
+    return loaded
+
+
+def _no_int8(compute_type):
+    return None if compute_type == "auto" else ValueError(INT8_REFUSED.replace("int8", compute_type))
+
+
+def test_without_a_compute_type_one_the_computer_lacks_falls_back_to_the_fastest_it_has(
+    tmp_path, monkeypatch, capsys
+):
+    """Regression (Windows on ARM, CTranslate2 4.9.3, Dec 2026): its CPU build multiplies with
+    OpenBLAS and has no int8, so the default compute type made every transcript fail while the
+    model loaded. CTranslate2's 'auto' takes the fastest type the computer has."""
+    loaded = _loader(monkeypatch, _no_int8)
+    settings = Settings(cache_dir=tmp_path, whisper_device="cpu")
+    assert settings.whisper_compute_type is None
+    assert tr._model(settings) == "model with auto on cpu"
+    assert tr._model(settings) == "model with auto on cpu"  # loaded once, kept under the settings asked for
+    assert loaded == [("cpu", "int8"), ("cpu", "auto")]
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "[reel-lens] loading Whisper model 'small'\n"
+        f"[reel-lens] {INT8_REFUSED} Using REEL_LENS_WHISPER_COMPUTE=auto instead.\n"
+    )
+    # On the device asked for
+    assert tr._model(Settings(cache_dir=tmp_path, whisper_device="cuda")) == "model with auto on cuda"
+    assert loaded[-2:] == [("cuda", "int8"), ("cuda", "auto")]
+
+
+@pytest.mark.parametrize("chosen", ["int8", "float16"])
+def test_a_compute_type_the_user_set_is_never_replaced(tmp_path, monkeypatch, capsys, chosen):
+    """As with REEL_LENS_WHISPER_DEVICE, only the default falls back. A refused setting stays an
+    error, with what to do."""
+    loaded = _loader(monkeypatch, _no_int8)
+    refused = INT8_REFUSED.replace("int8", chosen)
+    with pytest.raises(ValueError) as caught:
+        tr._model(Settings(cache_dir=tmp_path, whisper_device="cpu", whisper_compute_type=chosen))
+    assert str(caught.value) == f"{refused} Set REEL_LENS_WHISPER_COMPUTE=auto or remove the setting."
+    assert loaded == [("cpu", chosen)]
+    assert tr._models == {}
+    assert capsys.readouterr().out == ""
+
+
+def test_only_an_empty_or_missing_compute_type_counts_as_not_set(monkeypatch):
+    monkeypatch.delenv("REEL_LENS_WHISPER_COMPUTE", raising=False)
+    assert Settings.from_env().whisper_compute_type is None
+    monkeypatch.setenv("REEL_LENS_WHISPER_COMPUTE", " ")
+    assert Settings.from_env().whisper_compute_type is None
+    monkeypatch.setenv("REEL_LENS_WHISPER_COMPUTE", "int8")
+    assert Settings.from_env().whisper_compute_type == "int8"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ValueError("Unsupported model binary version"),
+        ValueError("Invalid compute type: int9"),  # CTranslate2's answer to a typo in REEL_LENS_WHISPER_COMPUTE
+        ValueError("unsupported device tpu"),  # and to one in REEL_LENS_WHISPER_DEVICE
+        ValueError("Requested device 1, but only 1 device is available"),  # made up: only its start is the same
+        RuntimeError(INT8_REFUSED),  # the refusal's text, but not CTranslate2's kind of error for it
+    ],
+)
+def test_other_model_load_errors_are_not_retried(tmp_path, monkeypatch, error):
+    loaded = _loader(monkeypatch, lambda compute_type: error)
+    with pytest.raises(type(error)) as caught:
+        tr._model(Settings(cache_dir=tmp_path, whisper_device="cpu"))
+    assert caught.value is error
+    assert loaded == [("cpu", "int8")]
+    assert tr._models == {}
+
+
+def test_a_refused_auto_is_not_retried(tmp_path, monkeypatch):
+    """With 'auto' itself refused there is nothing left to try."""
+    def refuse_all(compute_type):
+        return ValueError(INT8_REFUSED.replace("int8", compute_type))
+
+    loaded = _loader(monkeypatch, refuse_all)
+    with pytest.raises(ValueError) as caught:
+        tr._model(Settings(cache_dir=tmp_path, whisper_device="cpu", whisper_compute_type="auto"))
+    assert str(caught.value) == INT8_REFUSED.replace("int8", "auto")
+    assert loaded == [("cpu", "auto")]
+    # Without a setting: int8 refused, then 'auto' refused too, and that error comes back
+    with pytest.raises(ValueError, match="^Requested auto compute type"):
+        tr._model(Settings(cache_dir=tmp_path, whisper_device="cpu"))
+    assert loaded[1:] == [("cpu", "int8"), ("cpu", "auto")]
+    assert tr._models == {}
+
+
 def _stub_audio_packets(monkeypatch, packets):
     """A track exists, but the decoder may yield nothing or signal a recoverable error."""
     from contextlib import nullcontext
