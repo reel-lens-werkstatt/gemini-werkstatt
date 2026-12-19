@@ -1744,6 +1744,68 @@ def test_control_characters_in_a_sites_error_text_become_spaces(cache_env, monke
     assert "x [2J" in message and "fake" in message and "second line" in message
 
 
+def test_download_error_hides_home_before_cutting_through_it(monkeypatch):
+    from reel_lens import download as dl
+
+    home = Path("/home/ZZZZZZZZZZZZ")
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    hint = "Wait before trying again."
+    room = srv.ERROR_LIMIT - len(hint) - 1
+    # Without redaction the cut leaves three characters of the account name.
+    prefix = "x" * (room - len("/home/ZZZZ") - 1) + " "
+    reply = dl._with_hints(prefix + home.as_posix() + "/clip.mp4", [hint])
+    assert "Z" not in reply
+    assert reply.startswith(prefix + "~/") and reply.endswith(" " + hint)
+
+
+@pytest.mark.parametrize("extra", [0, 1])
+def test_advice_alone_fills_the_download_error_limit(extra):
+    from reel_lens import download as dl
+
+    advice = "a" * (srv.ERROR_LIMIT + extra)
+    expected = advice if extra == 0 else advice[: srv.ERROR_LIMIT - 1] + "\u2026"
+    assert dl._with_hints("detail", [advice]) == expected
+
+
+@pytest.mark.parametrize("extra", [0, 1])
+def test_download_advice_fits_exactly_at_the_error_limit(extra):
+    from reel_lens import download as dl
+
+    hint = " The site may be limiting requests. Wait before trying again."
+    text = "HTTP 429 ".ljust(srv.ERROR_LIMIT - len(hint) + extra, "x")
+    expected = text if extra == 0 else text[:-2] + "…"
+    assert dl.explain_download_error(text) == expected + hint
+
+
+@pytest.mark.parametrize("kind", ["rate", "browser", "update"])
+def test_long_download_errors_keep_the_fix_in_the_tool_reply(kind, cache_env, monkeypatch):
+    from reel_lens import download as dl
+
+    # The reason can be beyond the cut. Escaping a lone surrogate also takes room on the wire.
+    prefix = "remote detail " + "\ud800" * 400 + "x" * 3000
+    if kind == "rate":
+        message = dl.explain_download_error(prefix + " HTTP Error 429")
+        tail = "Wait before trying again."
+    elif kind == "browser":
+        message = dl.explain_cookie_load_error(prefix + " Failed to decrypt with DPAPI", browser="edge")
+        tail = "set REEL_LENS_COOKIES_FILE."
+    else:
+        message = dl.explain_download_error(prefix + " Unable to extract", update_note="Try the update.")
+        tail = "Try the update."
+
+    def fail(url, settings):
+        raise dl.DownloadError(message)
+
+    monkeypatch.setattr(srv, "download", fail)
+    with pytest.raises(ToolError) as caught:
+        call("watch_video", {"url": "http://127.0.0.1/clip"})
+    reply = str(caught.value).removeprefix("Error executing tool watch_video: ")
+    assert reply.startswith("remote detail ") and "…" in reply
+    assert reply.endswith(tail)
+    assert len(reply) <= srv.ERROR_LIMIT
+    reply.encode("utf-8")
+
+
 def test_a_very_long_error_text_is_cut(cache_env, monkeypatch):
     def fail(url, settings):
         raise srv.DownloadError("ERROR: " + "boom " * 4000)
