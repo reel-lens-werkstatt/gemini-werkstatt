@@ -46,6 +46,33 @@ def test_uniform_samples_show_the_cut_at_the_last_slice_centre(tmp_path):
     assert [_dominant(frame.jpeg) for frame in frames] == ["red", "red", "blue"]
 
 
+@pytest.mark.parametrize("with_audio", [False, True])
+def test_uniform_samples_keep_the_cut_at_fractional_frame_rates(tmp_path, with_audio):
+    import subprocess
+    from fractions import Fraction
+
+    import imageio_ffmpeg
+
+    # The last of four slice centres falls exactly on frame 49. The MP4 duration
+    # in whole microseconds would place the sample just before the cut.
+    red, blue = (Image.new("RGB", SIZE, colour) for colour in ("red", "blue"))
+    path = _write(tmp_path / "cut.mp4", [red] * 49 + [blue] * 7, fps=Fraction(30000, 1001))
+    if with_audio:
+        # A shorter audio track must not change the selected video frames.
+        combined = tmp_path / "with-audio.mp4"
+        subprocess.run(
+            [
+                imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-i", str(path),
+                "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono:d=1.8", "-c:v", "copy", "-c:a", "aac", str(combined),
+            ],
+            check=True,
+        )
+        path = combined
+    times = sample_times(probe(path).duration, 4)
+    frames = extract_frames(path, times, max_side=256)
+    assert [_dominant(frame.jpeg) for frame in frames] == ["red", "red", "red", "blue"]
+
+
 def test_uniform_samples_keep_each_frame_of_a_short_burst(tmp_path):
     colours = ["red", "blue", "red", "blue"]
     path = _write(tmp_path / "burst.mp4", [Image.new("RGB", SIZE, c) for c in colours], fps=100)

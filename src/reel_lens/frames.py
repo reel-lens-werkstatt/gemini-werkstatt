@@ -102,12 +102,20 @@ def probe(path: Path) -> MediaInfo:
         duration = 0.0
         if container.duration:
             duration = container.duration / av.time_base
+            # The container clock rounds to microseconds. Even half a microsecond
+            # can move a slice centre across a cut. Use the longest track's finer
+            # clock only when the tracks start together and agree with the total.
+            if all(s.start_time == 0 and s.duration and s.time_base for s in container.streams):
+                span = max((s.duration * s.time_base for s in container.streams), default=0)
+                if abs(span * av.time_base - container.duration) <= 0.5:
+                    duration = float(span)
         else:
             for stream in container.streams:
                 if stream.duration and stream.time_base:
                     duration = max(duration, float(stream.duration * stream.time_base))
         return MediaInfo(
-            duration=round(duration, 2),
+            # frames_at clamps requests to this value. Rounding can hide the final frame.
+            duration=duration,
             has_video=video_stream(container) is not None,
             has_audio=bool(container.streams.audio),
         )
