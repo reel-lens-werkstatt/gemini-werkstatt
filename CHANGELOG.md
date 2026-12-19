@@ -8,6 +8,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Fixed
 
+- `watch_file` keeps the link name for `frames_at` when a symbolic link points to a file without a supported video extension.
 - If yt-dlp could not decrypt some browser cookies and the site asks for a login, the error now suggests Firefox or a file export without claiming that the required cookies were sent.
 - Long-running servers release the in-memory lock for each cache path once no call holds it or waits for it.
 - An empty audio track no longer triggers a Whisper model download. The report keeps the frames and explains how to recover the audio.
