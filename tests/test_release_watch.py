@@ -33,7 +33,8 @@ sys.modules["release_watch"] = watch
 spec.loader.exec_module(watch)
 
 REPO = "selim163/reel-lens-mcp"
-EXPECTED = json.loads(watch.EXPECTED.read_text(encoding="utf-8"))
+LISTED = json.loads(watch.EXPECTED.read_text(encoding="utf-8"))
+EXPECTED = {**LISTED, "tag_rulesets": None}  # most tests: no tag ruleset; with_ruleset() adds a made-up one
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 WORKFLOW = f"{REPO}/.github/workflows/release.yml"
 NEW = "0.6.0"
@@ -262,11 +263,11 @@ def alarms(findings) -> list[str]:
 
 
 def test_expected_lists_the_releases_as_measured():
-    """Measured through the GitHub API and PyPI (0.1.0 to 0.5.0 on 2026-12-16, 0.5.1 on 2026-12-17):
-    wheel and sdist each, the extension since 0.4.0, the SBOM since 0.5.0, every wheel and sdist the
-    same on PyPI, tags pointing to the commits below."""
+    """Measured through the GitHub API and PyPI (0.1.0 to 0.5.0 on 2026-12-16, 0.5.1 on 2026-12-17,
+    0.5.2 on 2026-12-22): wheel and sdist each, the extension since 0.4.0, the SBOM since 0.5.0,
+    every wheel and sdist the same on PyPI, tags pointing to the commits below."""
     releases = EXPECTED["releases"]
-    assert list(releases) == ["0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.5.1"]
+    assert list(releases) == ["0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.5.1", "0.5.2"]
     for version, want in releases.items():
         assert watch.VALUE["commit"].fullmatch(want["commit"])
         assert watch.pypi_names(version) <= set(want["files"]) <= watch.release_files(version)
@@ -284,6 +285,11 @@ def test_expected_lists_the_releases_as_measured():
     assert releases["0.5.1"]["commit"] == "9788a2355fb1e543824d841f28a43f73ce026ed0"
     assert releases["0.5.1"]["files"]["reel_lens_mcp-0.5.1-py3-none-any.whl"] == (
         "163cb89680a554777cd9dabfdc57ebd72318d7fdfc439d828812495d33aeb0d3")
+    assert set(releases["0.5.2"]["files"]) == watch.release_files("0.5.2")
+    assert releases["0.5.2"]["id"] == 493336608
+    assert releases["0.5.2"]["commit"] == "85f7a29e131180d459d50d7e656afd091d479517"
+    assert releases["0.5.2"]["files"]["reel_lens_mcp-0.5.2-py3-none-any.whl"] == (
+        "f727a524e8009644650f03f381f28bf14bdf66cbb6356fe97257731a1290440c")
 
 
 def test_expected_names_this_repositorys_registry_entry_and_0_5_0_as_the_first_immutable_release():
@@ -292,7 +298,20 @@ def test_expected_names_this_repositorys_registry_entry_and_0_5_0_as_the_first_i
     assert EXPECTED["registry_name"] == json.loads((ROOT / "server.json").read_text(encoding="utf-8"))["name"]
     assert EXPECTED["immutable_from"] == "0.5.0"
     assert EXPECTED["immutable_from"] in EXPECTED["releases"]
-    assert EXPECTED["tag_rulesets"] is None  # until the tag ruleset exists; then its id and fields
+
+
+def test_expected_lists_the_tag_ruleset_as_measured():
+    """Measured on 2026-12-22 through the GitHub API: one ruleset for every tag, which only lets
+    administrators create, move or delete one."""
+    assert LISTED["tag_rulesets"] == {"30146096": {
+        "name": "alle Tags",
+        "target": "tag",
+        "enforcement": "active",
+        "conditions": {"ref_name": {"exclude": [], "include": ["refs/tags/**/*"]}},
+        "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}, {"type": "creation"}, {"type": "update"}],
+        "updated_at": "2026-12-21T18:27:13.848Z",
+    }}
+    assert tuple(LISTED["tag_rulesets"]["30146096"]) == watch.RULESET_FIELDS
 
 
 def test_release_files_are_what_release_yml_uploads():
@@ -826,6 +845,23 @@ def test_a_changed_tag_ruleset_is_an_alarm(field, value):
     assert findings[0]["values"] == {"id": str(RULESET["id"]), "field": field}
 
 
+@pytest.mark.parametrize("text, same", [
+    ("2026-12-16T11:00:00.000+01:00", True),
+    ("2026-12-16T19:00:00+09:00", True),
+    ("2026-12-16T10:00:00+01:00", False),
+    ("2026-12-16T10:00:00", False),
+    ("soon", False),
+    (None, False),
+])
+def test_the_time_of_a_tag_ruleset_counts_as_a_moment(text, same):
+    """GitHub writes a ruleset's times in the time zone of the request's Time-Zone header, or else of
+    the account (measured 2026-12-22: `18:27:13.848Z` and `19:27:13.848+01:00` for one moment)."""
+    web = world()
+    expected = with_ruleset(web)
+    web.api[f"rulesets/{RULESET['id']}"]["updated_at"] = text
+    assert alarms(run(web, expected)) == ([] if same else ["ruleset_changed"])
+
+
 def test_a_deleted_or_added_tag_ruleset_is_an_alarm_and_branch_rulesets_are_ignored():
     web = world()
     expected = with_ruleset(web)
@@ -997,11 +1033,16 @@ def test_text_from_releases_pypi_or_the_registry_never_reaches_the_log_or_the_fi
 
 def test_main_exits_0_without_alarms_and_prints_the_sentences(tmp_path, monkeypatch, capsys):
     web = world()
+    ((ruleset_id, fields),) = LISTED["tag_rulesets"].items()  # main() reads the real expected.json
+    web.api["rulesets?per_page=100"] = [{"id": int(ruleset_id), "target": "tag"}]
+    web.api[f"rulesets/{ruleset_id}"] = {"id": int(ruleset_id), **fields}
     monkeypatch.setattr(watch, "Web", lambda repo, token, gh: web)
     out = tmp_path / "findings.json"
     assert watch.main(["check", "--repo", REPO, "--out", str(out)]) == 0
-    assert capsys.readouterr().out == "NOTE   There is no tag ruleset yet.\n0 alarm(s), 1 note(s).\n"
-    assert json.loads(out.read_text(encoding="utf-8")) == [watch.finding("ruleset_none")]
+    assert capsys.readouterr().out == (
+        "NOTE   GitHub does not say whether the workflow's token may bypass the tag ruleset 30146096.\n"
+        "0 alarm(s), 1 note(s).\n")
+    assert json.loads(out.read_text(encoding="utf-8")) == [watch.finding("ruleset_bypass_unknown", id="30146096")]
     web.api["releases/latest"] = release_of(web, "0.1.0")
     assert watch.main(["check", "--repo", REPO, "--out", str(out)]) == 1
 
