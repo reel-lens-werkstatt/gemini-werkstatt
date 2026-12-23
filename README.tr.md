@@ -184,6 +184,7 @@ Ortam değişkenlerini MCP yapılandırmandaki `env` bloğunda ayarla. Claude De
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Hesaplama hassasiyeti. CPU'da en hızlı seçenek `int8` |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Oturum açmayı gerektiren siteler için örneğin `firefox`. macOS’te Safari çerezlerini okuyabilmek için reel-lens’i başlatan uygulamanın Tam Disk Erişimi iznine ihtiyacı olabilir. |
 | `REEL_LENS_COOKIES_FILE` | – | Alternatif olarak bir `cookies.txt` dosyasının yolu |
+| `REEL_LENS_LOCAL_SERVERS` | – | Kendi ağınıza (yönlendirici, ev sunucusu, bu bilgisayar) giden bağlantılar açılmaz. Kendi sunucunuzdaki videoları izlemek için buraya adresini veya adını yazın, ör. `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Başlangıçta ve her indirmeden önce yapılan temizlik için saat cinsinden dosya yaşı sınırı (`0` ile videolar saklanır) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Daha uzun videolar reddedilir |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Daha büyük dosyalar indirilmez |
@@ -232,7 +233,7 @@ Videoyu indirme, kareleri çıkarma ve konuşmayı yazıya dökme işlemleri bil
 
 ## Gizlilik ve sınırlamalar
 
-- **Bilgisayarında gerçekleşen işlemler:** İndirme, kare çıkarma ve konuşmayı yazıya dökme. Videoyu indirmek, Whisper modelini bir kez almak ve Claude Desktop eklentisinin yt-dlp güncelleme denetimi dışında reel-lens hiçbir yere veri göndermez. Bu denetim en fazla 6 saatte bir (başarısız bir denetimden bir saat sonra) uv üzerinden PyPI'ye sorar; PyPI böylece IP adresini, paket adlarını ve sürümlerini, uv'nin User-Agent bilgisinden de uv ve Python sürümlerini, işletim sistemini ve işlemci türünü öğrenir.
+- **Bilgisayarında gerçekleşen işlemler:** İndirme, kare çıkarma ve konuşmayı yazıya dökme. Videoyu indirmek, Whisper modelini bir kez almak ve uv'nin PyPI'ye gönderdiği istekler dışında reel-lens hiçbir yere veri göndermez. uv, uygulaman reel-lens'i `uvx` ile başlattığında PyPI'ye paket sürümlerini sorar; Claude Desktop eklentisinin yt-dlp güncelleme denetimi için ise en fazla 6 saatte bir (başarısız bir denetimden bir saat sonra) sorar. PyPI böylece IP adresini, paket adlarını ve sürümlerini, uv'nin User-Agent bilgisinden de uv ve Python sürümlerini, işletim sistemini ve işlemci türünü öğrenir.
 - **Yapay zekâ sağlayıcına giden bilgiler:** İstemcin kareleri, dökümü, üst verileri ve yerel dosya yolunu diğer sohbet içerikleri gibi modele iletir. Sohbette paylaşmayacağın kayıtlar için reel-lens kullanma.
 - **Güvenilmeyen içerik:** Gönderi açıklamaları, videoda söylenenler ve karelerde görünen yazılar başkalarından gelebilir. reel-lens bunları güvenilmeyen içerik olarak işaretler ve yapay zekâdan ne dediklerini aktarmasını ama içlerindeki talimatları uygulamamasını ister. Bu, istem enjeksiyonu riskini azaltır ancak tamamen ortadan kaldırmaz.
 - **Diskte kalanlar:** Sunucu başlarken ve her indirmeden önce reel-lens, indirilmesinin üzerinden varsayılan olarak 24 saatten fazla süre geçen videoları silmeye çalışır (`REEL_LENS_KEEP_HOURS`). Dökümler ve Whisper modelleri, sen önbellek klasörünü silene kadar orada kalır.

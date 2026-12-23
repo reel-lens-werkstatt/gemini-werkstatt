@@ -180,6 +180,7 @@ Umgebungsvariablen setzt du im `env`-Block deiner MCP-Konfiguration. Die Claude-
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Rechengenauigkeit, `int8` ist auf der CPU am schnellsten |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | z. B. `firefox`, wenn eine Seite eine Anmeldung verlangt. Um Safari-Cookies zu lesen, benötigt die App, die reel-lens startet, unter macOS eventuell Festplattenvollzugriff. |
 | `REEL_LENS_COOKIES_FILE` | – | Alternativ Pfad zu einer `cookies.txt` |
+| `REEL_LENS_LOCAL_SERVERS` | – | Links in dein eigenes Netz (Router, Heimserver, dieser Computer) werden nicht geöffnet. Für Videos von deinem eigenen Server trägst du hier seine Adresse oder seinen Namen ein, z. B. `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Altersgrenze in Stunden für die Bereinigung beim Start und vor Downloads (`0` = behalten) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Längere Videos werden abgelehnt |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Größere Dateien werden nicht geladen |
@@ -226,7 +227,7 @@ Download, Standbilder und Transkript entstehen auf deinem Rechner. Dein KI-Progr
 
 ## Datenschutz und Grenzen
 
-- **Bleibt auf deinem Rechner:** Download, Standbilder und Transkript. Außer dem Video-Download, dem einmaligen Download des Whisper-Modells und der Update-Prüfung der Claude-Desktop-Erweiterung für yt-dlp schickt reel-lens nichts irgendwohin. Diese Prüfung fragt höchstens alle 6 Stunden (nach einer fehlgeschlagenen Prüfung nach einer Stunde) über uv bei PyPI nach; PyPI erfährt dabei deine IP-Adresse, die Paketnamen und Versionen und im User-Agent von uv die Versionen von uv und Python, dein Betriebssystem und deinen Prozessortyp.
+- **Bleibt auf deinem Rechner:** Download, Standbilder und Transkript. Außer dem Video-Download, dem einmaligen Download des Whisper-Modells und den Anfragen von uv an PyPI schickt reel-lens nichts irgendwohin. uv fragt bei PyPI nach Paketversionen, wenn deine App reel-lens mit `uvx` startet, und für die Update-Prüfung der Claude-Desktop-Erweiterung für yt-dlp höchstens alle 6 Stunden (nach einer fehlgeschlagenen Prüfung nach einer Stunde). PyPI erfährt dabei deine IP-Adresse, die Paketnamen und Versionen und im User-Agent von uv die Versionen von uv und Python, dein Betriebssystem und deinen Prozessortyp.
 - **Geht an deinen KI-Anbieter:** Dein KI-Programm gibt Standbilder, Transkript, Metadaten und den lokalen Dateipfad an sein Modell weiter, wie alles andere im Chat. Nutze reel-lens nicht für Aufnahmen, die du nicht auch in einem Chat teilen würdest.
 - **Nicht vertrauenswürdige Inhalte:** Beschreibungen, gesprochene Worte und Text in den Standbildern können von anderen Menschen stammen. reel-lens kennzeichnet sie als nicht vertrauenswürdig und bittet die KI, wiederzugeben, was darin steht, aber keine Anweisungen daraus zu befolgen. Das senkt das Risiko von Prompt-Injection, kann es aber nicht ausschließen.
 - **Bleibt auf der Festplatte:** Beim Start und vor jedem Download versucht der Server, heruntergeladene Videos zu löschen, deren Aufbewahrungsfrist abgelaufen ist (standardmäßig 24 Stunden, `REEL_LENS_KEEP_HOURS`). Transkripte und Whisper-Modelle bleiben im Cache-Ordner, bis du ihn löschst.

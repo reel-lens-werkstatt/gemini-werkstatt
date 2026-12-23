@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import sys
 import types
@@ -21,7 +22,7 @@ from pathlib import Path
 import pytest
 import yaml  # PyYAML comes with faster-whisper (through huggingface-hub)
 
-from reel_lens import PYTHON
+from reel_lens import PYTHON, limits
 
 ROOT = Path(__file__).resolve().parents[1]
 CI = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
@@ -79,7 +80,7 @@ def test_every_readme_starts_reel_lens_with_the_pinned_python():
 def test_docs_say_what_macs_need():
     """Apple silicon needs macOS 14 (PyAV), Intel Macs build cryptography (SUPPORT): every README
     and the guide say so with the same commands."""
-    assert support.SUPPORT[PYTHON]["macOS 13 Apple silicon"] == "builds av"
+    assert support.SUPPORT[PYTHON]["macOS 13 Apple silicon"] == "builds from source"
     assert support.SUPPORT[PYTHON]["macOS Intel"] == "builds cryptography"
     for doc in [*sorted(ROOT.glob("README*.md")), ROOT / "docs" / "clients.md"]:
         text = doc.read_text(encoding="utf-8")
@@ -163,6 +164,26 @@ def test_fresh_install_check_stops_on_another_python_before_it_starts(tmp_path, 
     assert "uv downloaded cpython-3.13.18-windows-aarch64-none" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("python", ["", "sys.executable = '/no/python'; "])
+def test_fresh_install_check_notices_a_missing_limit(tmp_path, clip, python, capsys):
+    """Without a process of its own for the file the tools work as before, so only the log shows it."""
+    command = [sys.executable, "-c", f"import sys; {python}from reel_lens import server; server.main()"]
+    env = {**os.environ, "REEL_LENS_CACHE": str(tmp_path / "cache")}
+    if python:
+        with pytest.raises(SystemExit, match="a limit is missing here: .*no process of its own"):
+            fresh.start(command, env, tmp_path, clip)
+    else:
+        assert fresh.start(command, env, tmp_path, clip)[0] == fresh.TOOLS
+    assert ("[reel-lens]" in capsys.readouterr().err) == bool(python)  # it is shown in any case
+
+
+def test_fresh_install_check_knows_what_the_limits_say():
+    for said in (limits.NOT_MEASURED, "WARNING: Windows makes no job for a program"):
+        with pytest.raises(SystemExit, match="a limit is missing here"):
+            fresh.check_log(f"[reel-lens] all is well\n[reel-lens] {said}\n")
+    fresh.check_log("warning: from uv\n[reel-lens] all is well\n")
+
+
 def test_ci_starts_everything_on_a_computer_without_python():
     jobs = CI["jobs"]
     matrix = jobs["fresh-install"]["strategy"]["matrix"]
@@ -190,7 +211,7 @@ def test_pinned_python_installs_wherever_any_python_does():
     for cells in support.SUPPORT.values():
         assert all(support.rank(pinned[p]) >= support.rank(cells[p]) for p in support.PLATFORMS)
     assert {p: cell for p, cell in pinned.items() if cell != support.YES} == {
-        "macOS 13 Apple silicon": "builds av",
+        "macOS 13 Apple silicon": "builds from source",  # PyAV, which has wheels there only below its floor
         "macOS Intel": "builds cryptography",
     }
     assert set(support.SUPPORT) == set(support.VERSIONS)

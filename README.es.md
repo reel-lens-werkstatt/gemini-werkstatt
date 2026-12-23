@@ -180,6 +180,7 @@ Define las variables de entorno en el bloque `env` de tu configuración MCP. La 
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precisión; `int8` es lo más rápido en CPU |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | p. ej. `firefox`, para sitios que exigen iniciar sesión. Para leer las cookies de Safari en macOS, la aplicación que inicia reel-lens puede necesitar acceso total al disco. |
 | `REEL_LENS_COOKIES_FILE` | – | Ruta a un `cookies.txt` como alternativa |
+| `REEL_LENS_LOCAL_SERVERS` | – | Los enlaces a tu propia red (router, servidor doméstico, este ordenador) no se abren. Para ver vídeos de un servidor tuyo, pon aquí su dirección o su nombre, p. ej. `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Antigüedad límite en horas para la limpieza al iniciar el servidor y antes de cada descarga (`0` los conserva) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Los vídeos más largos se rechazan |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Los archivos más grandes no se descargan |
@@ -226,7 +227,7 @@ La descarga, los fotogramas y la transcripción se hacen en tu ordenador. Tu cli
 
 ## Privacidad y límites
 
-- **Se queda en tu ordenador:** la descarga, los fotogramas y la transcripción. Aparte de la descarga del vídeo, de una única descarga del modelo de Whisper y de la comprobación de actualizaciones de yt-dlp de la extensión de Claude Desktop, reel-lens no envía nada a ningún sitio. Esa comprobación consulta PyPI a través de uv como mucho cada 6 horas (una hora después de una comprobación fallida), con lo que PyPI conoce tu dirección IP, los nombres y versiones de los paquetes y, en el User-Agent de uv, las versiones de uv y Python, tu sistema operativo y el tipo de procesador.
+- **Se queda en tu ordenador:** la descarga, los fotogramas y la transcripción. Aparte de la descarga del vídeo, de una única descarga del modelo de Whisper y de las consultas de uv a PyPI, reel-lens no envía nada a ningún sitio. uv consulta en PyPI las versiones de los paquetes cuando tu aplicación inicia reel-lens con `uvx` y, para la comprobación de actualizaciones de yt-dlp de la extensión de Claude Desktop, como mucho cada 6 horas (una hora después de una comprobación fallida). Así PyPI conoce tu dirección IP, los nombres y versiones de los paquetes y, en el User-Agent de uv, las versiones de uv y Python, tu sistema operativo y el tipo de procesador.
 - **Va a tu proveedor de IA:** tu cliente de IA pasa los fotogramas, la transcripción, los metadatos y la ruta del archivo local a su modelo, como cualquier otro contenido del chat. No uses reel-lens con grabaciones que no compartirías en un chat.
 - **Contenido no fiable:** las descripciones, lo que se dice en el vídeo y el texto que aparece en los fotogramas pueden venir de otras personas. reel-lens los marca como contenido no fiable y pide a la IA que cuente lo que dicen, pero que no siga las instrucciones que contengan. Esto reduce el riesgo de inyección de prompts, pero no puede descartarlo.
 - **Se queda en el disco:** Al iniciar el servidor y antes de cada descarga, reel-lens intenta borrar los vídeos descargados hace más de 24 horas de forma predeterminada (`REEL_LENS_KEEP_HOURS`). Las transcripciones y los modelos de Whisper se quedan en la carpeta de caché hasta que la borres.

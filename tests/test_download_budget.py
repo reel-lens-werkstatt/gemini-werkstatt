@@ -23,10 +23,13 @@ import urllib.parse
 import urllib.request
 from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 
+import brotli
 import pytest
 
 from reel_lens import download as dl
+from reel_lens import limits
 from reel_lens.config import Settings
 
 MIB = 1024 * 1024
@@ -94,6 +97,8 @@ class ByteSite:
     /stream/<n>   n zero bytes without Content-Length
     /sized/<n>    n zero bytes with Content-Length
     /gzip/<n>     n zero bytes gzip-compressed, Content-Encoding gzip, the compressed Content-Length
+    /br/<n>       the same with brotli
+    /parts/<name>  a file the test put there as gzip in parts of 64 KiB, one after the other
     /slow/<n>     n zero bytes without Content-Length, 16 KiB every 40 ms
     /trickle/<piece>/<pause>        zero bytes without Content-Length, <piece> bytes every <pause> s, no end
     /paced/<n>/<piece>/<pause>      n zero bytes with Content-Length, <piece> bytes every <pause> s
@@ -114,7 +119,7 @@ class ByteSite:
         self.pages: dict = {}
         self.done = threading.Event()
         self.lock = threading.Lock()
-        self.key_method: str | None = None  # an #EXT-X-KEY METHOD for every playlist
+        self.fields: dict = {}  # more about every video, such as A_PART
         self.playlist_padding = 0  # bytes of comment lines before the segments of every playlist
         self.hiccups: list[int] = []  # where each /hiccup request started (its Range), in order
         self.spoke_again = False  # a /hiccup request that had gone silent ended before the test did
@@ -197,6 +202,15 @@ def byte_site(tmp_path, monkeypatch):
                     body = gzip.compress(bytes(int(rest)))
                     self.head(len(body), Content_Encoding="gzip")
                     self.send(body)
+                elif kind == "br":
+                    body = brotli.compress(bytes(int(rest)))
+                    self.head(len(body), Content_Encoding="br")
+                    self.send(body)
+                elif kind == "parts":
+                    data = (root / rest).read_bytes()
+                    body = b"".join(gzip.compress(data[i : i + 65536]) for i in range(0, len(data), 65536))
+                    self.head(len(body), Content_Encoding="gzip")
+                    self.send(body)
                 elif kind == "slow":
                     self.head()
                     self.zeros(int(rest), pause=0.04, piece=16 * 1024)
@@ -256,8 +270,6 @@ def byte_site(tmp_path, monkeypatch):
                 elif kind == "hls":
                     segment, _, count = rest.rpartition("/")
                     lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-MEDIA-SEQUENCE:0"]
-                    if site.key_method:
-                        lines.append(f'#EXT-X-KEY:METHOD={site.key_method},URI="{site.url}/sized/16"')
                     lines += ["#" + "x" * 79] * (site.playlist_padding // 80)
                     for i in range(int(count.removesuffix(".m3u8"))):
                         lines += ["#EXTINF:1.0,", f"{site.url}/{segment}?{i}"]
@@ -286,7 +298,7 @@ def byte_site(tmp_path, monkeypatch):
 
         def _real_extract(self, url):
             name = self._match_valid_url(url)["name"]
-            return {"id": name, "title": "A title", "formats": site.pages[name](site.url)}
+            return {"id": name, "title": "A title", "formats": site.pages[name](site.url), **site.fields}
 
     original = yt_dlp.YoutubeDL.add_default_info_extractors
 
@@ -296,6 +308,7 @@ def byte_site(tmp_path, monkeypatch):
         self._ies = {"ByteSite": self._ies.pop("ByteSite"), **self._ies}  # before the generic extractor
 
     monkeypatch.setattr(yt_dlp.YoutubeDL, "add_default_info_extractors", add_default_info_extractors)
+    monkeypatch.setattr(dl, "SITES_WITH_PARTS", dl.SITES_WITH_PARTS | {"ByteSite"})
     yield site
     site.done.set()
     httpd.shutdown()
@@ -303,6 +316,9 @@ def byte_site(tmp_path, monkeypatch):
 
 def fmt(url: str, protocol: str = "https", **fields) -> dict:
     return {"format_id": "f", "url": url, "protocol": protocol, "ext": "mp4", "vcodec": "avc1", "acodec": "mp4a", **fields}
+
+
+A_PART = {"section_start": 0, "section_end": 900}  # yt-dlp has ffmpeg cut it out
 
 
 def offer(site: ByteSite, name: str, *formats) -> str:
@@ -389,13 +405,24 @@ def test_exactly_the_limit_is_kept_and_one_byte_more_is_not(byte_site, tmp_path,
         assert cache_files(settings) == ["videos"]
 
 
-def test_a_compressed_response_counts_what_it_unpacks_to(byte_site, tmp_path, on_disk):
-    """The site answers gzip despite Accept-Encoding: identity; its Content-Length passes max_filesize."""
+@pytest.mark.parametrize("packed", ["gzip", "br"])
+def test_a_compressed_response_counts_what_it_unpacks_to(byte_site, tmp_path, on_disk, recwarn, packed):
+    """The site answers gzip or brotli despite Accept-Encoding: identity; its Content-Length passes max_filesize."""
     settings = small(tmp_path)
-    assert refused(offer(byte_site, "gz", lambda b: fmt(f"{b}/gzip/{CAP}")), settings) == SIZE_MESSAGE
+    assert refused(offer(byte_site, "gz", lambda b: fmt(f"{b}/{packed}/{CAP}")), settings) == SIZE_MESSAGE
     assert byte_site.total_sent() < 64 * 1024
     assert on_disk() <= LIMIT + BLOCK
     assert cache_files(settings) == ["videos"]
+    # urllib3 warns when the installed brotli can only unpack all of it at once.
+    assert not [str(w.message) for w in recwarn if "brotli" in str(w.message).lower()]
+
+
+def test_gzip_in_several_parts_arrives_whole(byte_site, tmp_path):
+    """urllib3 before 2.8.1 gave some of the parts twice (CVE-2026-141413)."""
+    data = b"\0\0\0\x18ftypmp42".ljust(65536, b"\0") + b"".join(bytes([i]) * 65536 for i in range(1, 6))
+    (byte_site.root / "a.mp4").write_bytes(data)
+    link = offer(byte_site, "parts", lambda b: fmt(f"{b}/parts/a.mp4"))
+    assert dl.download(link, small(tmp_path)).path.read_bytes() == data
 
 
 FRAGMENTED = {
@@ -474,9 +501,9 @@ def segment(request, byte_site, tmp_path_factory):
 
 
 def test_a_stream_handed_to_ffmpeg_stops_at_the_limit(byte_site, tmp_path, on_disk, segment):
-    """yt-dlp gives a stream its own HLS downloader cannot read to ffmpeg (here: a key method it does not
-    know). ffmpeg stops writing just over the limit (-fs), and such a file is never kept."""
-    byte_site.key_method = "MADE-UP"
+    """yt-dlp gives a stream to ffmpeg when only a part of it is wanted. ffmpeg stops writing just over the limit
+    (-fs), and such a file is never kept."""
+    byte_site.fields = A_PART
     count = LIMIT // segment.stat().st_size + 8
     settings = small(tmp_path)
     assert refused(offer(byte_site, "ff", lambda b: fmt(f"{b}/hls/file/{segment.name}/{count}.m3u8", "m3u8_native")), settings) == SIZE_MESSAGE
@@ -485,9 +512,95 @@ def test_a_stream_handed_to_ffmpeg_stops_at_the_limit(byte_site, tmp_path, on_di
 
 
 def test_a_stream_handed_to_ffmpeg_under_the_limit_is_kept(byte_site, tmp_path, segment):
-    byte_site.key_method = "MADE-UP"
+    byte_site.fields = A_PART
     meta = dl.download(offer(byte_site, "ffok", lambda b: fmt(f"{b}/hls/file/{segment.name}/2.m3u8", "m3u8_native")), small(tmp_path))
     assert 0 < meta.path.stat().st_size <= LIMIT
+
+
+def test_a_part_of_a_video_loads_with_the_ffmpeg_reel_lens_brings_along(byte_site, tmp_path, monkeypatch, segment):
+    """Regression: yt-dlp looked for ffmpeg on the PATH only, and said that it is not installed."""
+    import imageio_ffmpeg
+    from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+
+    ours = imageio_ffmpeg.get_ffmpeg_exe()
+    monkeypatch.setenv("PATH", str(tmp_path))
+    # yt-dlp remembers that the computer has one, if a test before this one used it.
+    monkeypatch.setattr(FFmpegPostProcessor, "_version_cache", {None: None})
+    monkeypatch.setattr(dl, "find_ffmpeg", lambda: ours)
+    byte_site.fields = A_PART
+    link = offer(byte_site, "ffown", lambda b: fmt(f"{b}/hls/file/{segment.name}/2.m3u8", "m3u8_native"))
+    assert 0 < dl.download(link, small(tmp_path)).path.stat().st_size <= LIMIT
+
+
+def test_a_yt_dlp_that_can_not_be_told_where_ffmpeg_is_still_downloads(byte_site, tmp_path, monkeypatch, capfd):
+    """The extension takes a new yt-dlp by itself, so a change there must not end every download."""
+    from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+
+    monkeypatch.setattr(FFmpegPostProcessor, "_ffmpeg_location", SimpleNamespace(get=lambda: None))
+    meta = dl.download(offer(byte_site, "plain", lambda b: fmt(f"{b}/sized/1000")), small(tmp_path))
+    assert meta.path.stat().st_size == 1000 and "can't be told where ffmpeg is" in capfd.readouterr().err
+
+
+# --- the limits for the programs yt-dlp starts (limits.py) ---
+
+
+def two_parts(site: ByteSite, clip: Path, silent_clip: Path) -> str:
+    """A video that comes without its sound, so that yt-dlp has ffmpeg merge the two."""
+    for name, source in (("video.mp4", silent_clip), ("sound.mp4", clip)):
+        (site.root / name).write_bytes(source.read_bytes())
+    video = lambda b: fmt(f"{b}/file/video.mp4", format_id="v", acodec="none")
+    return offer(site, "two", lambda b: fmt(f"{b}/file/sound.mp4", format_id="a", vcodec="none", ext="m4a"), video)
+
+
+def a_part(site: ByteSite, clip: Path, silent_clip: Path) -> str:
+    """A part of a video, which ffmpeg fetches itself."""
+    (site.root / "whole.mp4").write_bytes(clip.read_bytes())
+    site.fields = {"section_start": 0, "section_end": 2}
+    return offer(site, "part", lambda b: fmt(f"{b}/file/whole.mp4"))
+
+
+@pytest.fixture
+def commands(monkeypatch):
+    """The commands of all programs that are started, and in `large` a word of those that take too much memory."""
+    seen = SimpleNamespace(all=[], large=None)
+    original = limits.memory
+
+    def memory(program=None):
+        if program and program.args not in seen.all:
+            seen.all.append(program.args)
+        return 1 << 60 if program and seen.large in program.args else original(program)
+
+    monkeypatch.setattr(limits, "memory", memory)
+    return seen
+
+
+@pytest.mark.parametrize("video", [two_parts, a_part])
+def test_what_ffmpeg_does_for_a_download_has_limits(byte_site, tmp_path, monkeypatch, clip, silent_clip, commands, video):
+    link, settings = video(byte_site, clip, silent_clip), small(tmp_path)
+    commands.large = "-y"  # yt-dlp says that to ffmpeg when it is to write a file
+    with pytest.raises(dl.DownloadError, match="reading it takes more than 4 GB of memory") as caught:
+        dl.download(link, settings)
+    assert caught.value.kind == "UNSUPPORTED_MEDIA" and cache_files(settings) == ["videos"]
+    commands.large = None
+    monkeypatch.setattr(limits, "LONGEST_SECONDS", -1.0)
+    with pytest.raises(dl.DownloadError, match="The download took longer than") as caught:
+        dl.download(link, settings)
+    assert caught.value.kind == "DOWNLOAD_LIMIT_EXCEEDED" and cache_files(settings) == ["videos"]
+
+
+@pytest.mark.parametrize("video", [two_parts, a_part])
+def test_what_ffmpeg_writes_for_a_download_ends_at_the_limit(byte_site, tmp_path, clip, silent_clip, commands, video):
+    assert dl.download(video(byte_site, clip, silent_clip), small(tmp_path)).path.stat().st_size > 0
+    [command] = [command for command in commands.all if "-y" in command]
+    assert command[command.index("-fs") + 1] == str(LIMIT + 1)
+
+
+@pytest.mark.parametrize("name", ["ffmpeg", "ffprobe"])
+def test_the_check_of_a_download_has_limits(clip, name, commands):
+    """The ffmpeg on the computer can be of another version than PyAV's and take more for the same file."""
+    commands.large = "error"
+    if program := dl.find_ffmpeg() if name == "ffmpeg" else shutil.which(name):
+        assert "more than 4 GB of memory" in dl.check_part([(name, program)], clip)
 
 
 def test_the_last_check_refuses_a_file_over_the_limit_whatever_wrote_it(byte_site, tmp_path, monkeypatch):
@@ -892,7 +1005,7 @@ def test_a_stalled_hls_stream_ends_within_the_deadline(byte_site, tmp_path, shor
 def test_ffmpeg_gives_up_on_a_stalled_site(byte_site, tmp_path, monkeypatch):
     """ffmpeg's own reads have no time limit unless told (-rw_timeout)."""
     monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 0.3, raising=False)
-    byte_site.key_method = "MADE-UP"  # handed to ffmpeg, see above
+    byte_site.fields = A_PART  # handed to ffmpeg, see above
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "ffstall", lambda b: fmt(f"{b}/hls/stall/2.m3u8", "m3u8_native"))
     outcome, took = in_time(lambda: dl.download(link, settings), 20)
@@ -987,7 +1100,7 @@ def test_options_bound_blocks_retries_and_ffmpeg(tmp_path):
     opts = dl.build_options(settings, tmp_path, dl.Budget(3 * MIB, time.monotonic() + 1, 30, MIB))
     assert opts["buffersize"] == dl.BLOCK_BYTES and opts["noresizebuffer"] is True
     assert opts["external_downloader_args"]["ffmpeg_o"] == ["-fs", str(3 * MIB + 1)]
-    assert opts["external_downloader_args"]["ffmpeg_i"] == ["-rw_timeout", str(int(dl.SOCKET_TIMEOUT_S * 1e6))]
+    assert opts["external_downloader_args"]["ffmpeg_i"][:2] == ["-rw_timeout", str(int(dl.SOCKET_TIMEOUT_S * 1e6))]
     assert set(opts["retry_sleep_functions"]) == {"http", "fragment", "extractor"}
 
 

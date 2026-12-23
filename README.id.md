@@ -184,6 +184,7 @@ Atur variabel lingkungan di blok `env` dalam konfigurasi MCP Anda. Ekstensi Clau
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Presisi komputasi. `int8` paling cepat di CPU |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Misalnya `firefox` untuk situs yang mengharuskan Anda masuk. Untuk membaca kuki Safari di macOS, aplikasi yang menjalankan reel-lens mungkin memerlukan izin Akses Disk Penuh. |
 | `REEL_LENS_COOKIES_FILE` | – | Sebagai alternatif, jalur ke berkas `cookies.txt` |
+| `REEL_LENS_LOCAL_SERVERS` | – | Tautan ke jaringan Anda sendiri (router, server rumah, komputer ini) tidak dibuka. Untuk menonton video dari server Anda sendiri, isi alamat atau namanya di sini, misalnya `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Batas usia berkas dalam jam untuk pembersihan saat server dimulai dan sebelum mengunduh (`0` untuk menyimpannya) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Video yang lebih panjang ditolak |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Berkas yang lebih besar tidak diunduh |
@@ -232,7 +233,7 @@ Pengunduhan, pengambilan gambar, dan transkripsi berjalan di komputer Anda. Klie
 
 ## Privasi dan batasan
 
-- **Di komputer Anda:** pengunduhan, pengambilan gambar, dan transkripsi. Selain mengunduh video, mengunduh model Whisper satu kali, dan pemeriksaan pembaruan yt-dlp oleh ekstensi Claude Desktop, reel-lens tidak mengirim data ke mana pun. Pemeriksaan itu bertanya ke PyPI melalui uv paling sering setiap 6 jam (satu jam setelah pemeriksaan yang gagal), sehingga PyPI mengetahui alamat IP Anda, nama dan versi paket, serta, dari User-Agent uv, versi uv dan Python, sistem operasi, dan jenis prosesor Anda.
+- **Di komputer Anda:** pengunduhan, pengambilan gambar, dan transkripsi. Selain mengunduh video, mengunduh model Whisper satu kali, dan permintaan uv ke PyPI, reel-lens tidak mengirim data ke mana pun. uv menanyakan versi paket ke PyPI saat aplikasi Anda menjalankan reel-lens dengan `uvx` dan, untuk pemeriksaan pembaruan yt-dlp oleh ekstensi Claude Desktop, paling sering setiap 6 jam (satu jam setelah pemeriksaan yang gagal). Dengan begitu PyPI mengetahui alamat IP Anda, nama dan versi paket, serta, dari User-Agent uv, versi uv dan Python, sistem operasi, dan jenis prosesor Anda.
 - **Ke penyedia AI:** klien AI meneruskan gambar, transkrip, metadata, dan jalur berkas lokal ke modelnya seperti isi percakapan lain. Jangan gunakan reel-lens untuk rekaman yang tidak ingin Anda bagikan dalam percakapan.
 - **Konten tidak tepercaya:** deskripsi, ucapan dalam video, dan teks yang tampak pada gambar bisa berasal dari orang lain. reel-lens menandainya sebagai konten yang tidak tepercaya dan meminta AI menyampaikan isinya tanpa menjalankan instruksi di dalamnya. Ini mengurangi risiko injeksi prompt, tetapi tidak menghilangkannya.
 - **Di disk:** Saat server dimulai dan sebelum setiap unduhan, reel-lens mencoba menghapus video yang usianya melebihi batas penyimpanan (default 24 jam, `REEL_LENS_KEEP_HOURS`). Transkrip dan model Whisper tetap berada di folder cache sampai Anda menghapusnya.

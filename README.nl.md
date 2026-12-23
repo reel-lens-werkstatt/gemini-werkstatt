@@ -184,6 +184,7 @@ Stel de omgevingsvariabelen in het blok `env` van je MCP-configuratie in. In de 
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Rekenprecisie. Op de CPU is `int8` het snelst |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Bijvoorbeeld `firefox` voor sites waarop je moet inloggen. Om Safari-cookies te lezen heeft de app die reel-lens start op macOS soms volledige schijftoegang nodig. |
 | `REEL_LENS_COOKIES_FILE` | – | Je kunt ook het pad naar een bestand `cookies.txt` opgeven |
+| `REEL_LENS_LOCAL_SERVERS` | – | Links naar je eigen netwerk (router, thuisserver, deze computer) worden niet geopend. Wil je video's van een eigen server bekijken, vul dan hier het adres of de naam ervan in, bijv. `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Ouderdomsgrens in uren voor het opruimen bij het opstarten en vóór elke download (met `0` blijven ze bewaard) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Langere video's worden geweigerd |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Grotere bestanden worden niet gedownload |
@@ -232,7 +233,7 @@ Downloaden, beelden selecteren en transcriberen gebeuren op je computer. Je AI-c
 
 ## Privacy en beperkingen
 
-- **Op je computer:** downloaden, beelden selecteren en transcriberen. Behalve voor het downloaden van de video, het eenmalig ophalen van het Whisper-model en de updatecontrole voor yt-dlp van de Claude Desktop-extensie verstuurt reel-lens geen gegevens. Die controle vraagt via uv hoogstens elke 6 uur (een uur na een mislukte controle) iets aan PyPI; PyPI ziet daarbij je IP-adres, de pakketnamen en versies en, in de User-Agent van uv, de versies van uv en Python, je besturingssysteem en je processortype.
+- **Op je computer:** downloaden, beelden selecteren en transcriberen. Behalve voor het downloaden van de video, het eenmalig ophalen van het Whisper-model en de vragen van uv aan PyPI verstuurt reel-lens geen gegevens. uv vraagt PyPI naar pakketversies wanneer je app reel-lens met `uvx` start en, voor de updatecontrole voor yt-dlp van de Claude Desktop-extensie, hoogstens elke 6 uur (een uur na een mislukte controle). PyPI ziet daarbij je IP-adres, de pakketnamen en versies en, in de User-Agent van uv, de versies van uv en Python, je besturingssysteem en je processortype.
 - **Naar je AI-aanbieder:** je AI-client geeft de beelden, het transcript, de metadata en het lokale bestandspad net als de rest van je chat door aan het model. Gebruik reel-lens alleen voor opnamen die je ook in een chat zou delen.
 - **Onbetrouwbare inhoud:** bijschriften, gesproken tekst en tekst in de beelden kunnen van anderen komen. reel-lens markeert ze als onbetrouwbaar en vraagt de AI te melden wat erin staat, maar geen instructies erin uit te voeren. Dit verkleint het risico op promptinjectie, maar sluit het niet uit.
 - **Op schijf:** Bij het starten van de server en vóór elke download probeert reel-lens gedownloade video's te verwijderen die ouder zijn dan de ingestelde bewaartermijn (standaard 24 uur, `REEL_LENS_KEEP_HOURS`). Transcripten en Whisper-modellen blijven in de cachemap staan totdat je die verwijdert.

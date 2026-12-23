@@ -184,6 +184,7 @@ Ustaw zmienne środowiskowe w bloku `env` konfiguracji MCP. W rozszerzeniu do Cl
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precyzja obliczeń. Na CPU najszybciej działa `int8` |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Np. `firefox` dla serwisów wymagających logowania. Aby odczytać pliki cookie Safari w systemie macOS, aplikacja uruchamiająca reel-lens może potrzebować pełnego dostępu do dysku. |
 | `REEL_LENS_COOKIES_FILE` | – | Zamiast tego możesz podać ścieżkę do pliku `cookies.txt` |
+| `REEL_LENS_LOCAL_SERVERS` | – | Linki do Twojej własnej sieci (router, serwer domowy, ten komputer) nie są otwierane. Aby oglądać filmy z własnego serwera, wpisz tutaj jego adres lub nazwę, np. `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Limit wieku plików w godzinach. Serwer sprawdza go przy uruchamianiu i przed każdym pobraniem (`0` zachowuje je bezterminowo) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Dłuższe filmy są odrzucane |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Większe pliki nie są pobierane |
@@ -232,7 +233,7 @@ Pobieranie, wyodrębnianie kadrów i transkrypcja odbywają się na Twoim komput
 
 ## Prywatność i ograniczenia
 
-- **Na Twoim komputerze:** pobieranie, wyodrębnianie kadrów i transkrypcja. Poza pobraniem filmu, jednorazowym pobraniem modelu Whisper i sprawdzaniem aktualizacji yt-dlp przez rozszerzenie Claude Desktop reel-lens nigdzie nie wysyła danych. To sprawdzanie odpytuje PyPI przez uv najwyżej co 6 godzin (godzinę po nieudanym sprawdzeniu), więc PyPI poznaje Twój adres IP, nazwy i wersje pakietów oraz, z nagłówka User-Agent uv, wersje uv i Pythona, Twój system operacyjny i typ procesora.
+- **Na Twoim komputerze:** pobieranie, wyodrębnianie kadrów i transkrypcja. Poza pobraniem filmu, jednorazowym pobraniem modelu Whisper i zapytaniami uv do PyPI reel-lens nigdzie nie wysyła danych. uv pyta PyPI o wersje pakietów, gdy Twoja aplikacja uruchamia reel-lens przez `uvx`, a na potrzeby sprawdzania aktualizacji yt-dlp przez rozszerzenie Claude Desktop najwyżej co 6 godzin (godzinę po nieudanym sprawdzeniu). PyPI poznaje przy tym Twój adres IP, nazwy i wersje pakietów oraz, z nagłówka User-Agent uv, wersje uv i Pythona, Twój system operacyjny i typ procesora.
 - **Do dostawcy AI:** klient AI przekazuje modelowi kadry, transkrypcję, metadane i lokalną ścieżkę pliku tak jak pozostałą treść rozmowy. Nie używaj reel-lens do nagrań, których nie chcesz udostępniać na czacie.
 - **Niezaufane treści:** opisy, wypowiedzi i tekst widoczny na kadrach mogą pochodzić od innych osób. reel-lens oznacza je jako niezaufane i prosi AI o zrelacjonowanie ich treści bez wykonywania zawartych w nich instrukcji. Zmniejsza to ryzyko ataku typu prompt injection, ale go nie wyklucza.
 - **Na dysku:** Przy uruchamianiu serwera i przed każdym pobraniem reel-lens próbuje usunąć filmy starsze niż ustawiony limit (domyślnie 24 godziny, `REEL_LENS_KEEP_HOURS`). Transkrypcje i modele Whisper pozostają w folderze pamięci podręcznej, dopóki go nie usuniesz.

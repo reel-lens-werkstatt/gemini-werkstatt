@@ -184,6 +184,7 @@ Chúng tôi thử một đoạn giọng nói tiếng Đức do máy tính tạo,
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Độ chính xác số học. `int8` nhanh nhất trên CPU |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Ví dụ `firefox` cho các trang yêu cầu đăng nhập. Để đọc cookie Safari trên macOS, ứng dụng khởi chạy reel-lens có thể cần quyền truy cập toàn bộ ổ đĩa. |
 | `REEL_LENS_COOKIES_FILE` | – | Thay vào đó, bạn có thể cung cấp đường dẫn đến tệp `cookies.txt` |
+| `REEL_LENS_LOCAL_SERVERS` | – | Các liên kết dẫn vào mạng riêng của bạn (bộ định tuyến, máy chủ tại nhà, chính máy tính này) sẽ không được mở. Để xem video từ máy chủ của riêng bạn, hãy nhập địa chỉ hoặc tên của máy chủ đó vào đây, ví dụ `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Thời hạn lưu tệp tính bằng giờ. Máy chủ kiểm tra khi khởi động và trước mỗi lần tải xuống (`0` để giữ lại) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Từ chối video dài hơn mức này |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Không tải tệp lớn hơn mức này |
@@ -232,7 +233,7 @@ Quá trình tải video, trích xuất khung hình và chép lời diễn ra tr�
 
 ## Quyền riêng tư và giới hạn
 
-- **Trên máy của bạn:** tải video, trích xuất khung hình và chép lời. Ngoài việc tải video, tải mô hình Whisper một lần và việc kiểm tra bản cập nhật yt-dlp của tiện ích mở rộng Claude Desktop, reel-lens không gửi dữ liệu đi đâu cả. Việc kiểm tra này hỏi PyPI qua uv tối đa 6 giờ một lần (một giờ sau một lần kiểm tra thất bại), nên PyPI biết địa chỉ IP của bạn, tên và phiên bản các gói, và qua User-Agent của uv là phiên bản uv và Python, hệ điều hành và loại bộ xử lý của bạn.
+- **Trên máy của bạn:** tải video, trích xuất khung hình và chép lời. Ngoài việc tải video, tải mô hình Whisper một lần và các yêu cầu của uv đến PyPI, reel-lens không gửi dữ liệu đi đâu cả. uv hỏi PyPI về phiên bản các gói khi ứng dụng của bạn khởi động reel-lens bằng `uvx`, còn để kiểm tra bản cập nhật yt-dlp của tiện ích mở rộng Claude Desktop thì hỏi tối đa 6 giờ một lần (một giờ sau một lần kiểm tra thất bại). Qua đó PyPI biết địa chỉ IP của bạn, tên và phiên bản các gói, và qua User-Agent của uv là phiên bản uv và Python, hệ điều hành và loại bộ xử lý của bạn.
 - **Gửi đến nhà cung cấp AI:** ứng dụng khách AI chuyển khung hình, bản chép lời, siêu dữ liệu và đường dẫn tệp cục bộ cho mô hình như mọi nội dung trò chuyện khác. Đừng dùng reel-lens với bản ghi mà bạn không muốn chia sẻ trong cuộc trò chuyện.
 - **Nội dung không đáng tin cậy:** mô tả, lời nói và chữ xuất hiện trong khung hình có thể đến từ người khác. reel-lens đánh dấu chúng là nội dung không đáng tin cậy và yêu cầu AI thuật lại nội dung nhưng không làm theo các chỉ dẫn bên trong. Cách này giúp giảm nhưng không loại bỏ hoàn toàn nguy cơ tấn công chèn lệnh (prompt injection).
 - **Lưu trên ổ đĩa:** Khi máy chủ khởi động và trước mỗi lần tải xuống, reel-lens cố xóa những video đã tải về quá 24 giờ theo mặc định (`REEL_LENS_KEEP_HOURS`). Bản chép lời và mô hình Whisper vẫn nằm trong thư mục bộ nhớ đệm cho đến khi bạn xóa thư mục đó.
