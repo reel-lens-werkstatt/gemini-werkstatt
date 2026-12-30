@@ -15,13 +15,13 @@
       "sizes": ["512x512"]
     }
   ],
-  "version": "0.5.3",
+  "version": "0.6.0",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "reel-lens-mcp",
-      "version": "0.5.3",
+      "version": "0.6.0",
       "runtimeHint": "uvx",
       "runtimeArguments": [
         {
@@ -71,10 +71,16 @@
           "default": "24"
         },
         {
+          "name": "REEL_LENS_UPDATE_HOURS",
+          "description": "Hours between looks at PyPI for a newer version (0 = never).",
+          "format": "number",
+          "default": "24"
+        },
+        {
           "name": "REEL_LENS_MAX_MINUTES",
           "description": "Longer videos are refused.",
           "format": "number",
-          "default": "20"
+          "default": "240"
         },
         {
           "name": "REEL_LENS_MAX_FILESIZE_MB",
@@ -87,6 +93,12 @@
           "description": "Longest side of still frames in pixels.",
           "format": "number",
           "default": "1024"
+        },
+        {
+          "name": "REEL_LENS_REPLY_SECONDS",
+          "description": "A call answers after this many seconds, with the transcript so far.",
+          "format": "number",
+          "default": "25"
         },
         {
           "name": "REEL_LENS_CACHE",

@@ -1,14 +1,36 @@
 from __future__ import annotations
 
 import ipaddress
+import json
 import socket
 from fractions import Fraction
 from pathlib import Path
 
 import pytest
 
+from reel_lens import addresses
+
+addresses._watch.__cantrace__ = True  # an audit hook: without this, coverage sees nothing of what it does
+
+
+def pytest_make_parametrize_id(val, argname):
+    """A long value stands in the name of its test by the name of its argument, as in pytest 9. Older ones write all of it
+    out, and Windows takes no more than 32,767 characters where pytest puts the name (PYTEST_CURRENT_TEST)."""
+    return argname if isinstance(val, (str, bytes)) and len(val) > 100 else None
+
+
 RED = (220, 30, 30)
 BLUE = (30, 30, 220)
+
+
+def sound_of(path: Path, most_s: float = 8 * 3600):
+    """What reader.load_audio gives, decoded in this process, where the changes of a test hold."""
+    from reel_lens import long_audio, transcribe
+
+    sound = long_audio.Sound(long_audio.Limit(most_s))
+    for samples in transcribe.decode_audio(path, most_s):
+        sound.add(samples)
+    return sound.whole()
 
 
 def make_video(
@@ -111,6 +133,19 @@ def cache_env(tmp_path, monkeypatch):
     return cache
 
 
+@pytest.fixture
+def time_enough(monkeypatch):
+    """For tests of what is found in a video, not of how long that may take: a computer can be slow (in CI on a Mac the
+    3 seconds for the search once passed with four pictures seen)."""
+    from reel_lens import frames, server, sheets
+
+    monkeypatch.setattr(sheets, "SECONDS", 60.0)
+    monkeypatch.setattr(frames, "SCAN_SECONDS", 60.0)
+    look, pick = server.overview, server.pick_scenes  # in a process of their own
+    monkeypatch.setattr(server, "overview", lambda *args, **options: look(*args, **{**options, "slowed": 20.0}))
+    monkeypatch.setattr(server, "pick_scenes", lambda path, duration, count, *_slowed: pick(path, duration, count, 20.0))
+
+
 @pytest.fixture(scope="session")
 def clip(tmp_path_factory) -> Path:
     return make_video(tmp_path_factory.mktemp("media") / "clip.mp4")
@@ -194,8 +229,36 @@ class NetworkGuard:
 
 
 @pytest.fixture(autouse=True)
+def no_sound_model(request, monkeypatch):
+    """The recogniser of sounds.py counts as impossible to download, as on a computer without a connection.
+    Its own tests put something in its place; tests marked integration use the real one."""
+    if not request.node.get_closest_marker("integration"):
+        monkeypatch.setattr("reel_lens.sounds._no_model_until", float("inf"))
+
+
+@pytest.fixture(autouse=True)
+def one_part_at_a_time(monkeypatch):
+    """Most stand-ins for Whisper hear one piece of sound after the other, on every computer. Tests for several at a time
+    (test_streams.py, test_long_audio.py) say so."""
+    monkeypatch.setattr("reel_lens.streams.how_many", lambda *_, **__: 1)
+    monkeypatch.setattr("reel_lens.transcribe._loaded_for", {})
+
+
+@pytest.fixture(autouse=True)
+def decoders_as_before(monkeypatch):
+    """Once the server has to read a file itself, it takes one decoder from then on. With the test that is over."""
+    from reel_lens import frames, sheets
+
+    monkeypatch.setattr(frames, "DECODERS", frames.DECODERS)
+    monkeypatch.setattr(sheets, "THREADS", sheets.THREADS)
+
+
+@pytest.fixture(autouse=True)
 def offline(request, monkeypatch):
     """Every test runs without internet, except tests marked integration (they fetch a real model)."""
+    # Else every downloaded link would ask PyPI for the newest reel-lens (tests/test_newer.py has a PyPI of its own).
+    monkeypatch.setenv("REEL_LENS_UPDATE_HOURS", "0")  # for servers a test starts
+    monkeypatch.setattr("reel_lens.newer._ask", lambda _settings: None)
     if request.node.get_closest_marker("integration"):
         yield None
         return
@@ -203,3 +266,41 @@ def offline(request, monkeypatch):
     yield guard
     if guard.attempts:
         pytest.fail("tests must stay offline, but this one tried: " + "; ".join(guard.attempts), pytrace=False)
+
+
+class _Here:
+    """Does the jobs of a helper.Helper in this process. What goes to and fro is JSON, as with a real one."""
+
+    def __init__(self, module: str, *_: str, most: int):
+        assert module == "reel_lens.loader" and most > 0
+        self.ready = True
+
+    def do(self, job, seconds, *arguments):
+        from reel_lens import helper, loader
+
+        results = []
+        before, loader.send = loader.send, lambda result, data=b"": results.append((result, data))
+        try:
+            results.extend(loader._do(job, *json.loads(json.dumps(arguments))))
+        except Exception as exc:
+            raise helper.Failed(type(exc).__name__, str(exc)) from exc
+        finally:
+            loader.send = before
+        for result, data in results:
+            yield json.loads(json.dumps(result)), bytearray(data)
+
+    def close(self):
+        from reel_lens import loader
+
+        if loader._reader is not None:
+            loader._reader.__exit__(None, None, None)
+            loader._reader = None
+
+
+@pytest.fixture
+def yt_dlp_here(monkeypatch):
+    """Let the tools use yt-dlp in this process, so that a test can change it. The process it has otherwise is tested in
+    test_loader.py."""
+    from reel_lens import loader
+
+    monkeypatch.setattr(loader, "Helper", _Here)

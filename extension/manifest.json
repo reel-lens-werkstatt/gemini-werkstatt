@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "reel-lens",
   "display_name": "reel-lens",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "description": "Let Claude watch videos from TikTok, Instagram, YouTube, X or local files: frames and transcript.",
   "long_description": "Paste a link to a TikTok, Instagram Reel, YouTube video or X post, or name a video file on your computer, and ask Claude about it. reel-lens downloads the video with yt-dlp, picks still frames where the picture changes and makes a timestamped transcript with faster-whisper, all on your computer. No API keys and no extra cloud service; Claude sends the frames and the transcript to its provider like any other message.\n\nNeeds uv, which Claude Desktop uses to start reel-lens: install it first (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`) and restart Claude Desktop. The first start takes a while because the Python packages are installed. The first transcript downloads the Whisper model once (`small`: about 480 MB).\n\nreel-lens keeps yt-dlp current by itself: every 6 hours at most (an hour after a failed check) it looks on PyPI in the background for a newer yt-dlp (and the yt-dlp-ejs it needs) that has been out for at least a day, and the next time Claude Desktop starts it switches to it.\n\nWorks on Windows, also on Windows on ARM. Not for Intel Macs, and Macs with Apple silicon need macOS 14 or newer: the speech recognition packages the extension installs have no builds for these computers (found by resolving the packages, not tested on such a computer). On Intel Macs, set reel-lens up with the config file instead: https://github.com/selim163/reel-lens-mcp/blob/main/docs/clients.md#which-computers-work",
   "author": {
@@ -37,9 +37,11 @@
         "REEL_LENS_COOKIES_FILE": "${user_config.cookies_file}",
         "REEL_LENS_LOCAL_SERVERS": "${user_config.local_servers}",
         "REEL_LENS_KEEP_HOURS": "${user_config.keep_hours}",
+        "REEL_LENS_UPDATE_HOURS": "${user_config.update_hours}",
         "REEL_LENS_MAX_MINUTES": "${user_config.max_minutes}",
         "REEL_LENS_MAX_FILESIZE_MB": "${user_config.max_filesize_mb}",
         "REEL_LENS_FRAME_MAX_SIDE": "${user_config.frame_max_side}",
+        "REEL_LENS_REPLY_SECONDS": "${user_config.reply_seconds}",
         "REEL_LENS_CACHE": "${user_config.cache}"
       }
     }
@@ -112,13 +114,21 @@
       "min": 0,
       "max": 8760
     },
+    "update_hours": {
+      "type": "number",
+      "title": "Look for a newer version (hours)",
+      "description": "While it downloads a link, reel-lens asks PyPI this often whether a newer version is out or this one was withdrawn (0 = never). Nothing is installed.",
+      "default": 24,
+      "min": 0,
+      "max": 8760
+    },
     "max_minutes": {
       "type": "number",
       "title": "Longest video (minutes)",
       "description": "Longer videos are refused.",
-      "default": 20,
+      "default": 240,
       "min": 1,
-      "max": 240
+      "max": 1440
     },
     "max_filesize_mb": {
       "type": "number",
@@ -135,6 +145,14 @@
       "default": 1024,
       "min": 256,
       "max": 2048
+    },
+    "reply_seconds": {
+      "type": "number",
+      "title": "Answer after (seconds)",
+      "description": "A call answers after this many seconds, with the transcript so far; Claude then asks for the rest.",
+      "default": 25,
+      "min": 1,
+      "max": 3600
     },
     "cache": {
       "type": "string",
